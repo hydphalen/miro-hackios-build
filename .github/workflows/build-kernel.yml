@@ -123,71 +123,33 @@ jobs:
           assert patched >= 1, "No annibale_audio_reach.c patched"
           PY
 
-      - name: Add Peach Wi-Fi Auth TX/RX diagnostic logging (non-invasive)
+      - name: Fix PeachWmi create_scan_vdev hardcoded MAC address (use w->mac)
         run: |
           set -euo pipefail
           python3 - <<'PY'
           from pathlib import Path
-          wmi_patched = 0
-          sta_patched = 0
+          patched = 0
           for base in (Path("build/hackios-xnu-kernel/xnu/files/bsd/dev/pk"),
                        Path("build/hackios-xnu-kernel/xnu-src/xnu-12377.121.6/bsd/dev/pk")):
               wmi = base / "PeachWmi.c"
               if wmi.is_file():
                   t = wmi.read_text()
-                  old = "        w->mgmt_status = u32(p + 8); w->mgmt_done = 1; w->mgmt_in_flight = 0;\n"
-                  new = (
-                      "        w->mgmt_status = u32(p + 8); w->mgmt_done = 1; w->mgmt_in_flight = 0;\n"
-                      '        report(w, "WMI mgmt tx done id/status", w->mgmt_id, w->mgmt_status);\n'
+                  old = (
+                      "    memset(w->command, 0, 4 + sizeof(old_vdev));\n"
+                      "    memcpy(w->command + 4, old_vdev, sizeof(old_vdev));\n"
+                      "    WTRY(w, send_command(w, 0x5001, 4 + sizeof(old_vdev)));\n"
                   )
-                  assert old in t, f"PeachWmi pattern not found in {wmi}"
+                  new = (
+                      "    memset(w->command, 0, 4 + sizeof(old_vdev));\n"
+                      "    memcpy(w->command + 4, old_vdev, sizeof(old_vdev));\n"
+                      "    peer_mac(w->command + 20, w->mac);\n"
+                      "    WTRY(w, send_command(w, 0x5001, 4 + sizeof(old_vdev)));\n"
+                  )
+                  assert old in t, f"create_scan_vdev pattern not found in {wmi}"
                   wmi.write_text(t.replace(old, new, 1))
                   print("Patched", wmi)
-                  wmi_patched += 1
-              sta = base / "PeachStation.c"
-              if sta.is_file():
-                  t = sta.read_text()
-                  old1 = (
-                      "static int response(PeachStation *s, unsigned subtype, size_t minimum)\n"
-                      "{\n"
-                      "    uint64_t end = now(s) + 1000000;\n"
-                      "    for (;;) {\n"
-                      "        int err = peach_wmi_mgmt_rx(s->wmi, &s->received);\n"
-                      "        if (!err) {\n"
-                      "            const unsigned char *p = s->received.frame;\n"
-                      "            unsigned got = p[0] & 0xfc;\n"
-                  )
-                  new1 = (
-                      "static int response(PeachStation *s, unsigned subtype, size_t minimum)\n"
-                      "{\n"
-                      "    uint64_t end = now(s) + 1000000;\n"
-                      "    unsigned rx_seen = 0;\n"
-                      "    for (;;) {\n"
-                      "        int err = peach_wmi_mgmt_rx(s->wmi, &s->received);\n"
-                      "        if (!err) {\n"
-                      "            const unsigned char *p = s->received.frame;\n"
-                      "            unsigned got = p[0] & 0xfc;\n"
-                      "            if (rx_seen < 16 && s->wmi->ops.log) {\n"
-                      "                rx_seen++;\n"
-                      '                s->wmi->ops.log(s->wmi->ops.context, "STA mgmt rx got/len", (got << 16) | (u16(p) & 0xffff), (uint32_t)s->received.bytes);\n'
-                      "            }\n"
-                  )
-                  old2 = (
-                      "        int err = peach_wmi_mgmt_tx(s->wmi, s->frame, 30);\n"
-                      "        if (err && err != PeachMhiDeviceError) return err;\n"
-                  )
-                  new2 = (
-                      "        int err = peach_wmi_mgmt_tx(s->wmi, s->frame, 30);\n"
-                      '        if (s->wmi->ops.log) s->wmi->ops.log(s->wmi->ops.context, "STA auth tx attempt/err", attempt, (uint32_t)err);\n'
-                      "        if (err && err != PeachMhiDeviceError) return err;\n"
-                  )
-                  assert old1 in t, f"PeachStation response pattern not found in {sta}"
-                  assert old2 in t, f"PeachStation auth pattern not found in {sta}"
-                  t = t.replace(old1, new1, 1).replace(old2, new2, 1)
-                  sta.write_text(t)
-                  print("Patched", sta)
-                  sta_patched += 1
-          assert wmi_patched >= 1 and sta_patched >= 1, f"patch counts wmi={wmi_patched} sta={sta_patched}"
+                  patched += 1
+          assert patched >= 1, "No PeachWmi.c patched"
           PY
 
       - name: Select newest Xcode
