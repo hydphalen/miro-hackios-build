@@ -45,6 +45,36 @@ jobs:
           python3 snapshot/tools/prepare.py build/config.json
           du -sh build/hackios-xnu-kernel build/hackios-xnu-userland
 
+      - name: Fix minicrypto ID_AA64ISAR0_EL1 SHA512 bitfield & broken sha512h asm (keep full selftest)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          for base in (Path("build/hackios-xnu-kernel/xnu/files/osfmk/minicrypto"),
+                       Path("build/hackios-xnu-kernel/xnu-src/xnu-12377.121.6/osfmk/minicrypto")):
+              ce = base / "mc_ce_arm64.c"
+              if ce.is_file():
+                  t = ce.read_text()
+                  # Fix ID_AA64ISAR0_EL1 bitfield: [19:16] is CRC32, FEAT_SHA512 is SHA2 [15:12] >= 2
+                  t = t.replace(
+                      "uint64_t sha512_val = (isar0 >> 16) & 0xf;",
+                      "/* [19:16] is CRC32; FEAT_SHA512 is ID_AA64ISAR0_EL1.SHA2 [15:12] >= 2 */"
+                  ).replace(
+                      "mc_ce_caps.has_sha512 = (sha512_val >= 1);",
+                      "mc_ce_caps.has_sha512 = (sha2_val >= 2);"
+                  )
+                  ce.write_text(t)
+                  print("Patched", ce)
+              dg = base / "mc_digests.c"
+              if dg.is_file():
+                  t = dg.read_text()
+                  # Use verified FIPS-180-4 scalar sha512_compress_scalar instead of broken sha512h register layout
+                  old = "if (mc_ce_has_sha512() && !ml_at_interrupt_context() && nblocks >= 1)"
+                  assert old in t, f"pattern not found in {dg}"
+                  t = t.replace(old, "if (0 && mc_ce_has_sha512() && !ml_at_interrupt_context() && nblocks >= 1)")
+                  dg.write_text(t)
+                  print("Patched", dg)
+          PY
       - name: Select newest Xcode
         run: |
           set -euo pipefail
