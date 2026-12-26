@@ -1,0 +1,80 @@
+name: build-miro-loader
+
+on:
+  workflow_dispatch:
+    inputs:
+      miro_ref:
+        description: "Commit SHA or branch of fangliyan473-svg/hackios-redmi-k80Pro-miro"
+        required: true
+        default: "8367045"
+
+permissions:
+  contents: read
+
+jobs:
+  loader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install clang, lld, and llvm tools
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y clang lld llvm make curl unzip
+          clang --version | head -1
+          lld-link --version | head -1
+
+      - name: Fetch miro snapshot and upstream xnuloader
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o snapshot.zip \
+            "https://codeload.github.com/fangliyan473-svg/hackios-redmi-k80Pro-miro/zip/${{ inputs.miro_ref }}"
+          unzip -q snapshot.zip
+          mv hackios-redmi-k80Pro-miro-* snapshot
+
+          mkdir -p kernel
+          git -C kernel init -q
+          git -C kernel remote add origin https://github.com/iola1999/hackios-xnu-kernel.git
+          git -C kernel fetch --depth=1 origin 832b78b47270351ab0558f05805494ac95943009
+          git -C kernel checkout -q --detach 832b78b47270351ab0558f05805494ac95943009
+
+          # Apply miro dual-boot header v4 xnuloader overrides
+          cp snapshot/patches-local/current-20261220/xnuloader/loader_04_fault_payload_nvram.inc kernel/xnuloader/
+          cp snapshot/patches-local/current-20261220/xnuloader/slot_choice.h kernel/xnuloader/
+
+      - name: Build loader-phone.efi (miro dual02)
+        working-directory: kernel/xnuloader
+        run: |
+          set -euo pipefail
+          mkdir -p ../../out
+          EXTRA_CFLAGS="-DDIRECT_PHONE_PLAT" LOADER_VERSION="miro-dual02" \
+            BUILD_ID="832b78b47270351ab0558f05805494ac95943009" \
+            bash build.sh
+          cp loader-phone.efi ../../out/loader-phone.efi
+
+      - name: Fetch and build Mu-Silicium BootShim (176 B)
+        run: |
+          set -euo pipefail
+          mkdir -p bootshim
+          curl -fsSL --retry 3 -o bootshim/BootShim.S \
+            https://raw.githubusercontent.com/Project-Silicium/Mu-Silicium/42fe563791e51bf5500c2e470ed294ca0c94b97c/BootShim/BootShim.S
+          curl -fsSL --retry 3 -o bootshim/Makefile \
+            https://raw.githubusercontent.com/Project-Silicium/Mu-Silicium/42fe563791e51bf5500c2e470ed294ca0c94b97c/BootShim/Makefile
+          make -C bootshim REQUIRES_KERNEL_HEADER=1 FD_BASE=0xa7100000 FD_SIZE=0x300000
+          cp bootshim/BootShim.bin out/BootShim.bin
+          ls -la out/
+          sha256sum out/loader-phone.efi out/BootShim.bin | tee out/SHA256SUMS
+
+      - name: Upload loader and BootShim artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: miro-loader-${{ inputs.miro_ref }}-${{ github.run_id }}
+          path: |
+            out/loader-phone.efi
+            out/BootShim.bin
+            out/SHA256SUMS
+          if-no-files-found: warn
+          retention-days: 30
