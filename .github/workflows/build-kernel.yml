@@ -82,38 +82,40 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           patched = 0
+          old = (
+              "\t\tuint64_t candidate = 0;\n\n"
+              "\t\tif (modem_floor > BUFFER_BYTES + 0x100000ULL) {\n"
+              "\t\t\tcandidate = (modem_floor - BUFFER_BYTES - 0x100000ULL) & ~0xffffULL;\n"
+              "\t\t}\n"
+              "\t\tif (low_end <= 0x100000000ULL && candidate >= wifi_ceiling &&\n"
+              "\t\t    candidate + BUFFER_BYTES <= low_end) {\n"
+              "\t\t\tbuffer_pa = candidate;\n"
+              '\t\t\tsay("64 KiB DMA buffer placed at PA %#llx (clears FastRPC heap ending below %#llx)\\n",\n'
+              "\t\t\t    buffer_pa, modem_floor);"
+          )
+          new = (
+              "\t\tuint64_t fastrpc_top = modem_floor < arena_top ? modem_floor : arena_top;\n"
+              "\t\tuint64_t fastrpc_heap = fastrpc_top > 0x00c00000ULL\n"
+              "\t\t    ? ((fastrpc_top - 0x00c00000ULL) & ~0x3fffffULL) : 0;\n"
+              "\t\tuint64_t fastrpc_floor = fastrpc_heap > 0x00020000ULL\n"
+              "\t\t    ? (fastrpc_heap - 0x00020000ULL) : 0;\n"
+              "\t\tuint64_t candidate = 0;\n\n"
+              "\t\tif (fastrpc_floor > BUFFER_BYTES + 0x100000ULL) {\n"
+              "\t\t\tcandidate = (fastrpc_floor - BUFFER_BYTES - 0x100000ULL) & ~0xffffULL;\n"
+              "\t\t} else if (fastrpc_floor > BUFFER_BYTES) {\n"
+              "\t\t\tcandidate = (fastrpc_floor - BUFFER_BYTES) & ~0xffffULL;\n"
+              "\t\t}\n"
+              "\t\tif (low_end <= 0x100000000ULL && candidate >= wifi_ceiling &&\n"
+              "\t\t    candidate + BUFFER_BYTES <= fastrpc_floor) {\n"
+              "\t\t\tbuffer_pa = candidate;\n"
+              '\t\t\tsay("64 KiB DMA buffer placed at PA %#llx (clears FastRPC floor %#llx)\\n",\n'
+              "\t\t\t    buffer_pa, fastrpc_floor);"
+          )
           for p in (Path("build/hackios-xnu-kernel/xnu/files/bsd/dev/annibale/annibale_audio_reach.c"),
                     Path("build/hackios-xnu-kernel/xnu-src/xnu-12377.121.6/bsd/dev/annibale/annibale_audio_reach.c")):
               if not p.is_file():
                   continue
               t = p.read_text()
-              old = """\t\tuint64_t candidate = 0;
-
-\t\tif (modem_floor > BUFFER_BYTES + 0x100000ULL) {
-\t\t\tcandidate = (modem_floor - BUFFER_BYTES - 0x100000ULL) & ~0xffffULL;
-\t\t}
-\t\tif (low_end <= 0x100000000ULL && candidate >= wifi_ceiling &&
-\t\t    candidate + BUFFER_BYTES <= low_end) {
-\t\t\tbuffer_pa = candidate;
-\t\t\tsay("64 KiB DMA buffer placed at PA %#llx (clears FastRPC heap ending below %#llx)\\n",
-\t\t\t    buffer_pa, modem_floor);"""
-              new = """\t\tuint64_t fastrpc_top = modem_floor < arena_top ? modem_floor : arena_top;
-\t\tuint64_t fastrpc_heap = fastrpc_top > 0x00c00000ULL
-\t\t    ? ((fastrpc_top - 0x00c00000ULL) & ~0x3fffffULL) : 0;
-\t\tuint64_t fastrpc_floor = fastrpc_heap > 0x00020000ULL
-\t\t    ? (fastrpc_heap - 0x00020000ULL) : 0;
-\t\tuint64_t candidate = 0;
-
-\t\tif (fastrpc_floor > BUFFER_BYTES + 0x100000ULL) {
-\t\t\tcandidate = (fastrpc_floor - BUFFER_BYTES - 0x100000ULL) & ~0xffffULL;
-\t\t} else if (fastrpc_floor > BUFFER_BYTES) {
-\t\t\tcandidate = (fastrpc_floor - BUFFER_BYTES) & ~0xffffULL;
-\t\t}
-\t\tif (low_end <= 0x100000000ULL && candidate >= wifi_ceiling &&
-\t\t    candidate + BUFFER_BYTES <= fastrpc_floor) {
-\t\t\tbuffer_pa = candidate;
-\t\t\tsay("64 KiB DMA buffer placed at PA %#llx (clears FastRPC floor %#llx)\\n",
-\t\t\t    buffer_pa, fastrpc_floor);"""
               assert old in t, f"AudioReach pattern not found in {p}"
               p.write_text(t.replace(old, new, 1))
               print("Patched", p)
