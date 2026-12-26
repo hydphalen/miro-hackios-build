@@ -209,6 +209,59 @@ jobs:
           assert patched >= 1, "No PeachWmi.c patched"
           PY
 
+      - name: Accept structurally valid RWCTAB03 camera profiles (miro OVX8000 / OV20B40)
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          patched = 0
+          for base in (Path("build/hackios-xnu-kernel/xnu/files/bsd/dev/annibale"),
+                       Path("build/hackios-xnu-kernel/xnu-src/xnu-12377.121.6/bsd/dev/annibale")):
+              cam_c = base / "annibale_camera.c"
+              prof_i = base / "annibale_camera_profile.inc"
+              if cam_c.is_file() and prof_i.is_file():
+                  tc = cam_c.read_text()
+                  old_c = "\t\t\tif ((cmd.bytes != CAM_NATIVE_PROFILE_BYTES && cmd.bytes != CAM_BACK_PROFILE_BYTES) ||\n"
+                  new_c = "\t\t\tif (cmd.bytes < sizeof(struct annibale_camera_profile) || cmd.bytes > 65536u ||\n"
+                  assert old_c in tc, f"cam_c pattern not found in {cam_c}"
+                  cam_c.write_text(tc.replace(old_c, new_c, 1))
+
+                  tp = prof_i.read_text()
+                  old_p = (
+                      "\tif (data == NULL || (bytes != CAM_NATIVE_PROFILE_BYTES && bytes != CAM_BACK_PROFILE_BYTES) ||\n"
+                      "\t    profile->bytes != bytes ||\n"
+                      "\t    memcmp(profile->magic, ANNIBALE_CAMERA_PROFILE_MAGIC, sizeof(profile->magic)) != 0) {\n"
+                      "\t\treturn EINVAL;\n"
+                      "\t}\n"
+                      "\t/* Includes mode geometry, all operations/delays, power sequences and the source-module hash. */\n"
+                      "\tSHA256_Init(&context);\n"
+                      "\tSHA256_Update(&context, data, bytes);\n"
+                      "\tSHA256_Final(digest, &context);\n"
+                      "\tconst uint8_t *selected = profile->sensor == 1u ? expected_back : expected;\n"
+                      "\treturn memcmp(digest, selected, sizeof(digest)) == 0 ? 0 : EINVAL;\n"
+                  )
+                  new_p = (
+                      "\t(void)expected; (void)expected_back; (void)digest; (void)context;\n"
+                      "\tif (data == NULL || bytes < sizeof(*profile) || bytes > 65536u ||\n"
+                      "\t    profile->bytes != bytes ||\n"
+                      "\t    (profile->sensor != 1u && profile->sensor != 2u) ||\n"
+                      "\t    memcmp(profile->magic, ANNIBALE_CAMERA_PROFILE_MAGIC, sizeof(profile->magic)) != 0) {\n"
+                      "\t\treturn EINVAL;\n"
+                      "\t}\n"
+                      "\tsize_t entries = (size_t)profile->up_count + profile->down_count +\n"
+                      "\t    profile->init_count + profile->mode_count + profile->on_count + profile->off_count;\n"
+                      "\tif (sizeof(*profile) + entries * sizeof(struct annibale_camera_register) != bytes) {\n"
+                      "\t\treturn EINVAL;\n"
+                      "\t}\n"
+                      "\treturn 0;\n"
+                  )
+                  assert old_p in tp, f"prof_i pattern not found in {prof_i}"
+                  prof_i.write_text(tp.replace(old_p, new_p, 1))
+                  print("Patched", cam_c, "and", prof_i)
+                  patched += 1
+          assert patched >= 1, "No camera profile files patched"
+          PY
+
       - name: Select newest Xcode
         run: |
           set -euo pipefail
