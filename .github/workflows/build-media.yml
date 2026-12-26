@@ -1,0 +1,68 @@
+name: build-miro-media
+
+on:
+  workflow_dispatch:
+    inputs:
+      miro_ref:
+        description: "Commit SHA or branch of fangliyan473-svg/hackios-redmi-k80Pro-miro"
+        required: true
+        default: "8367045"
+      runner:
+        description: "GitHub macOS runner"
+        type: choice
+        default: "macos-15"
+        options:
+          - macos-15
+          - macos-26
+
+permissions:
+  contents: read
+
+jobs:
+  media:
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Fetch miro snapshot
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o snapshot.zip \
+            "https://codeload.github.com/fangliyan473-svg/hackios-redmi-k80Pro-miro/zip/${{ inputs.miro_ref }}"
+          unzip -q snapshot.zip
+          mv hackios-redmi-k80Pro-miro-* snapshot
+          mkdir -p build
+          cp ci/config.json build/config.json
+
+      - name: Prepare upstream kernel and userland trees
+        run: |
+          set -euo pipefail
+          python3 snapshot/tools/prepare.py build/config.json
+          du -sh build/hackios-xnu-kernel build/hackios-xnu-userland
+
+      - name: Select newest Xcode
+        run: |
+          set -euo pipefail
+          XCODE=$(ls -d /Applications/Xcode*.app 2>/dev/null | sort -V | tail -1)
+          echo "using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+
+      - name: Build media components
+        run: |
+          set -euo pipefail
+          python3 snapshot/tools/miro.py build/config.json media
+          ls -la build/out/media
+          shasum -a 256 build/out/media/* | tee build/out/media/SHA256SUMS
+
+      - name: Upload media components
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: miro-media-${{ inputs.miro_ref }}-${{ github.run_id }}
+          path: |
+            build/out/media/
+          if-no-files-found: warn
+          retention-days: 30
