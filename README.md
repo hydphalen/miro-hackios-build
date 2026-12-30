@@ -15,9 +15,10 @@ Verified on China-domestic REDMI K80 Pro (`miro`, SM8750, 12 GB / 512 GB, `boot_
 | Device Renaming | ✅ Verified | Free device renaming (`libannibale-rename.dylib` + boot-time `devname_sync`) |
 | Rear & Front Camera + Video | ✅ Verified | Rear `OVX8000` + Front `OV20B40` (kernel `@ 0xadb8` `.tab` SHA-256 patched), photo saving (`V57/BackSuperWide-*.plist` restored), native `miro` ISP tuning, SM8750 Iris VPU 1080p hardware H.264 video |
 | App Store & Apple ID | ✅ Verified | Free app "Get" fixed (`patches/libannibale_buyfix.c`), `trollstorehelper` no longer marks App Store apps with `_TrollStore` on reboot, `fp96`/`fp100` (rounded icons + post-update launch), on-device 2FA code generation (`redwood_anisetted` + `akd`) |
-| Power & Thermals | ✅ Verified | `cpufreq_mhz=2100` + `com.apple.jetsamproperties.V57.plist` (`cameracaptured` 4310 MB + iCloud daemon limits); peak temps dropped from `86.8–90.7 °C` to `52.7–61.6 °C` (`hot ticks = 0`) |
+| Native Apps (`Music`/`Podcasts`/`Stocks`) | ✅ Verified | Added to `libredwood26_store.dylib` injection list in `inject.conf`; online loading works |
+| Microphone & Voice Memos | 🟡 Partial | WCD9395 + AudioReach `/dev/annibale-mic` hardware capture works; `VoiceMemos` recording/saving fixed via `libredwood26_fp.dylib`; Apple `Translate` speech input still stops immediately |
+| Power & Thermals | 🟡 Improved | `cpufreq_mhz=2100` + `com.apple.jetsamproperties.V57.plist` dropped active peak temps from `86.8–90.7 °C` to `52.7–61.6 °C` (`hot ticks = 0`), but **standby power draw is still mediocre** (ongoing wakeups from background daemons / modem QMI LOC) |
 | Graphics / Metal | ✅ Verified | Updated to `v0.4.0` `libannibalemetal.dylib` + `AnnibaleMetal.bundle` |
-| Native Apps (`Music`/`Podcasts`/`Stocks`) | 🟡 Patched | Added to `libredwood26_store.dylib` injection list in `inject.conf` |
 | Ultrasonic Fingerprint | ❌ Hardware Diff | Confirmed K80 Pro (`miro`) uses **Goodix** ultrasonic sensor (NOT K90's Qualcomm `QFS4008`); K90 `annibale_fp` / `fingerpr_ann` must NOT be ported |
 | App Attest / SEP-only Features | ❌ Hardware Limit | No Apple SEP (`ACM err = -5`): ChatGPT iOS app (`devicecheckd` / App Attest 401/500), Find My, and Apple Pay cannot pass hardware attestation (use Safari PWA for ChatGPT; Gemini & Claude native apps work) |
 
