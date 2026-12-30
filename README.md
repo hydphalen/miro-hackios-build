@@ -1,29 +1,31 @@
 # miro-hackios-build
 
-Public macOS CI workflows, adaptation notes, and clean patches for **REDMI K80 Pro (`miro` / SM8750)** HackiOS dual-boot (**iOS 26.6.2 / `23G90`**).
+Personal progress notes for running HackiOS (iOS 26.6.2 dual-boot alongside Android) on **REDMI K80 Pro (`miro` / SM8750)**.
 
-> Public sources and documentation only — **no Apple binaries, no vendor firmware, and no device secrets**.
+> **Notes only** — this repository documents high-level progress and general methodology only. It does **not** provide any Apple files, vendor firmware, boot images, binaries, or ready-to-use patches.
 
-## Current Daily-Use Status (2026-12-30)
+## Current Daily-Use Progress (2026-12-30)
 
-Verified on China-domestic REDMI K80 Pro (`miro`, SM8750, 12 GB / 512 GB, `boot_a` = HackiOS, `boot_b` = Android dual-boot, LUN 5 untouched):
-
-| Area | Status | Notes |
+| Area | Status | Summary |
 |---|---|---|
-| Dual-boot & Core OS | ✅ Verified | iOS 26.6.2 (`23G90`) boots reliably; `boot.img` kept `<= 27.5 MiB` (`root.apfs` = 6144 blocks) via `/private/var/annibale/` symlink staging |
-| Cellular 5G SA / Wi-Fi / BT | ✅ Verified | 5G SA registration (`modem_nas_usage=2` + `cc_patch`), Wi-Fi, Bluetooth, APNs push (`redwood_nacd` 64 MB) |
-| Device Renaming | ✅ Verified | Free device renaming (`libannibale-rename.dylib` + boot-time `devname_sync`) |
-| Rear & Front Camera + Video | ✅ Verified | Rear `OVX8000` + Front `OV20B40` (kernel `@ 0xadb8` `.tab` SHA-256 patched), photo saving (`V57/BackSuperWide-*.plist` restored), native `miro` ISP tuning, SM8750 Iris VPU 1080p hardware H.264 video |
-| App Store & Apple ID | ✅ Verified | Free app "Get" fixed (`patches/libannibale_buyfix.c`), `trollstorehelper` no longer marks App Store apps with `_TrollStore` on reboot, `fp96`/`fp100` (rounded icons + post-update launch), on-device 2FA code generation (`redwood_anisetted` + `akd`) |
-| Native Apps (`Music`/`Podcasts`/`Stocks`) | ✅ Verified | Added to `libredwood26_store.dylib` injection list in `inject.conf`; online loading works |
-| Microphone & Voice Memos | 🟡 Partial | WCD9395 + AudioReach `/dev/annibale-mic` hardware capture works; `VoiceMemos` recording/saving fixed via `libredwood26_fp.dylib`; Apple `Translate` speech input still stops immediately |
-| Power & Thermals | 🟡 Improved | `cpufreq_mhz=2100` + `com.apple.jetsamproperties.V57.plist` dropped active peak temps from `86.8–90.7 °C` to `52.7–61.6 °C` (`hot ticks = 0`), but **standby power draw is still mediocre** (ongoing wakeups from background daemons / modem QMI LOC) |
-| Graphics / Metal | ✅ Verified | Updated to `v0.4.0` `libannibalemetal.dylib` + `AnnibaleMetal.bundle` |
-| Ultrasonic Fingerprint | ❌ Hardware Diff | Confirmed K80 Pro (`miro`) uses **Goodix** ultrasonic sensor (NOT K90's Qualcomm `QFS4008`); K90 `annibale_fp` / `fingerpr_ann` must NOT be ported |
-| App Attest / SEP-only Features | ❌ Hardware Limit | No Apple SEP (`ACM err = -5`): ChatGPT iOS app (`devicecheckd` / App Attest 401/500), Find My, and Apple Pay cannot pass hardware attestation (use Safari PWA for ChatGPT; Gemini & Claude native apps work) |
+| Dual-boot & Core System | ✅ Working | Boots reliably alongside Android; boot image kept within safe size limits via data-volume staging |
+| Cellular 5G / Wi-Fi / BT / APNs | ✅ Working | 5G data, Wi-Fi, Bluetooth, and push notifications functional |
+| Device Renaming | ✅ Working | Custom device name persists across reboots |
+| Rear & Front Camera + Video | ✅ Working | Both rear and front cameras preview, save photos, and record hardware-accelerated video with native ISP tuning |
+| App Store & Apple ID | ✅ Working | Free app acquisition, post-reboot installed-state recognition, rounded store icons, and on-device 2FA code generation working |
+| Native Apps (`Music` / `Podcasts` / `Stocks`) | ✅ Working | Online loading restored |
+| Microphone & Voice Memos | 🟡 Partial | Hardware mic capture and Voice Memos recording/saving work; Apple Translate speech input still stops immediately |
+| Power & Thermals | 🟡 Improved | Active peak temperatures reduced significantly (~25–30 °C drop) and background camera daemon stabilized; standby battery drain is still mediocre due to lack of deep sleep in the current kernel |
+| Graphics / UI | ✅ Working | Smooth 120 Hz UI with updated userland graphics stack |
+| GPS & Compass | 🟡 Waiting on Kernel | Basic positioning responds intermittently; compass lacks kernel-side magnetometer calibration |
+| Ultrasonic Fingerprint | ❌ Hardware Diff | Confirmed hardware sensor differs from sibling SM8750 models; requires independent bring-up rather than direct porting |
+| SEP-Dependent Apps | ❌ Hardware Limit | Services requiring hardware attestation (e.g., ChatGPT iOS app, Find My, Apple Pay) are blocked by the absence of Apple SEP |
 
-## Repository Layout
+## General Approach (High-Level)
 
-- `.github/` & `ci/` — Public CI workflows for building components.
-- `docs/PROGRESS_2026-12-30.md` — Engineering notes, root-cause analyses, and reproducible patch details.
-- `patches/libannibale_buyfix.c` — Clean C source for fixing App Store free-app "Get" (`ConfirmPaymentSheet` stall on SEP-less devices).
+- **Cross-referencing sibling SM8750 devices**: Studying public bring-up progress from other Snapdragon 8 Elite devices (such as REDMI K90 and other Xiaomi-family models on the same platform) to separate platform-common userland improvements from board-specific hardware drivers.
+- **Hardware-first verification**: Auditing actual onboard hardware (camera sensors, fingerprint vendor, audio/modem subsystems) before attempting any adaptation, avoiding blind cross-device driver transplants.
+- **Diagnostics-driven troubleshooting**: Using on-device runtime logs, process/thermal telemetry, and standard reverse-engineering / packaging tools to locate root causes (such as image size limits, background daemon memory limits, app registration conflicts, and authentication handshakes) before making targeted adjustments.
+- **Safe iteration**: Always verifying changes via temporary RAM boot before committing to the active HackiOS boot slot, leaving the Android slot and user data untouched.
+
+See [docs/PROGRESS_2026-12-30.md](docs/PROGRESS_2026-12-30.md) for a concise milestone summary.
