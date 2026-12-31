@@ -4,19 +4,19 @@ Personal progress notes for running HackiOS (iOS 26.6.2 dual-boot alongside Andr
 
 > **Notes only** — this repository documents high-level progress and general methodology only. It does **not** provide any Apple files, vendor firmware, boot images, binaries, or ready-to-use patches.
 
-## Current Daily-Use Progress (2026-12-30)
+## Current Daily-Use Progress (2026-12-31)
 
 | Area | Status | Summary |
 |---|---|---|
-| Dual-boot & Core System | ✅ Working | Boots reliably alongside Android; boot image kept within safe size limits via data-volume staging |
+| Dual-boot & Core System | ✅ Working | Boots reliably alongside Android; boot image slimmed down well below safe size limits via data-volume staging |
 | Cellular 5G / Wi-Fi / BT / APNs | ✅ Working | 5G data, Wi-Fi, Bluetooth, and push notifications functional |
 | Device Renaming | ✅ Working | Custom device name persists across reboots |
 | Rear & Front Camera + Video | ✅ Working | Both rear and front cameras preview, save photos, and record hardware-accelerated video with native ISP tuning |
-| App Store & Apple ID | ✅ Working | Free app acquisition, post-reboot installed-state recognition, rounded store icons, and on-device 2FA code generation working |
+| App Store & Apple ID | ✅ Working | Free app acquisition, post-reboot installed-state recognition, rounded store icons, on-device 2FA code generation, and background Find My renewal-storm mitigation (eliminated repeated Apple ID sign-in prompts and massive background daemon CPU drain) |
 | Native Apps (`Music` / `Podcasts` / `Stocks`) | ✅ Working | Online loading restored |
-| Microphone & Voice Memos | 🟡 Partial | Hardware mic capture and Voice Memos recording/saving work; Apple Translate speech input still stops immediately |
-| Power & Thermals | 🟡 Improved | Active peak temperatures reduced significantly (~25–30 °C drop) and background camera daemon stabilized; standby battery drain is still mediocre due to lack of deep sleep in the current kernel |
-| Graphics / UI | ✅ Working | Smooth 120 Hz UI with updated userland graphics stack |
+| Microphone & Voice Memos | 🟡 Partial | Hardware mic capture, updated audio HAL, and Voice Memos recording/saving work; Apple Translate speech input still stops immediately |
+| Power & Thermals | 🟡 Improved | Active peak temperatures reduced significantly (~25–30 °C drop) and background renewal/camera storms eliminated; true standby deep sleep still awaits kernel sync |
+| Graphics / UI & Video Apps | 🟡 Partial | Smooth 120 Hz UI with updated userland graphics/shader compiler stack; native video playback works, while some third-party apps with custom Metal YUV shaders (e.g., TikTok) still render black despite normal decoding |
 | GPS & Compass | 🟡 Waiting on Kernel | Basic positioning responds intermittently; compass lacks kernel-side magnetometer calibration |
 | Ultrasonic Fingerprint | ❌ Hardware Diff | Confirmed hardware sensor differs from sibling SM8750 models; requires independent bring-up rather than direct porting |
 | SEP-Dependent Apps | ❌ Hardware Limit | Services requiring hardware attestation (e.g., ChatGPT iOS app, Find My, Apple Pay) are blocked by the absence of Apple SEP |
